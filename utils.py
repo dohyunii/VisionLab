@@ -12,21 +12,25 @@ def set_seed(seed):
 
 
 def save_training_curves(history, path, title=None):
-    """Save training loss and accuracy without requiring a display."""
-    figure = Figure(figsize=(10, 4))
+    """Save training and validation curves without requiring a display."""
+    has_accuracy = any("train_accuracy" in row or "val_accuracy" in row for row in history)
+    figure = Figure(figsize=(10 if has_accuracy else 5, 4))
     FigureCanvasAgg(figure)
-    loss_axis, accuracy_axis = figure.subplots(1, 2)
-    epochs = [row["epoch"] for row in history]
-    losses = [row["train_loss"] for row in history]
-    accuracies = [100 * row["train_accuracy"] for row in history]
-    loss_axis.plot(epochs, losses, linewidth=1.5, marker="")
-    loss_axis.set(xlabel="Epoch", ylabel="Loss", title="Training loss")
-    accuracy_axis.plot(
-        epochs, accuracies, linewidth=1.5, marker=""
-    )
-    accuracy_axis.set(
-        xlabel="Epoch", ylabel="Accuracy (%)", title="Training accuracy", ylim=(0, 100)
-    )
+    axes = figure.subplots(1, 2 if has_accuracy else 1, squeeze=False)[0]
+    axes[0].set(xlabel="Epoch", ylabel="Loss", title="Loss")
+    if has_accuracy:
+        axes[1].set(xlabel="Epoch", ylabel="Accuracy (%)", title="Accuracy", ylim=(0, 100))
+
+    for axis, metric in zip(axes, ("loss", "accuracy")):
+        for split, label in (("train", "Training"), ("val", "Validation")):
+            key = f"{split}_{metric}"
+            rows = [row for row in history if key in row]
+            if not rows:
+                continue
+            epochs = [row["epoch"] for row in rows]
+            scale = 100 if metric == "accuracy" else 1
+            values = [scale * row[key] for row in rows]
+            axis.plot(epochs, values, label=label, linewidth=1.5, marker="." if len(rows) == 1 else "")
     # History records the LR used in each epoch. A transition in epoch N means
     # the scheduler changed the LR at the end of the preceding recorded epoch.
     lr_changes = [
@@ -36,27 +40,34 @@ def save_training_curves(history, path, title=None):
         and current.get("learning_rate") is not None
         and previous["learning_rate"] != current["learning_rate"]
     ]
-    for axis in (loss_axis, accuracy_axis):
+    for axis in axes:
         axis.grid(alpha=0.3)
         for index, epoch in enumerate(lr_changes):
             axis.axvline(
                 epoch, color="0.45", linestyle="--", linewidth=1,
                 label="LR change (end of epoch)" if index == 0 else "_nolegend_",
             )
-        if lr_changes:
-            axis.legend(fontsize=8)
-
-    loss_axis.annotate(
-        f"{losses[-1]:.4f}", (epochs[-1], losses[-1]),
-        xytext=(-6, 12), textcoords="offset points", ha="right", fontsize=9,
-    )
-    accuracy_axis.annotate(
-        f"{accuracies[-1]:.2f}%", (epochs[-1], accuracies[-1]),
-        xytext=(-6, -16 if accuracies[-1] >= 85 else 12),
-        textcoords="offset points", ha="right", fontsize=9,
-    )
+        axis.legend(fontsize=8)
     if title:
         figure.suptitle(title, fontsize=13)
     figure.tight_layout(rect=(0, 0, 1, 0.93) if title else (0, 0, 1, 1))
     figure.savefig(path, dpi=150)
     figure.clear()
+
+
+def move_to_device(batch, device):
+    if isinstance(batch, torch.Tensor):
+        return batch.to(device, non_blocking=True)
+
+    if isinstance(batch, (list, tuple)):
+        return type(batch)(
+            move_to_device(x, device) for x in batch
+        )
+
+    if isinstance(batch, dict):
+        return {
+            k: move_to_device(v, device)
+            for k, v in batch.items()
+        }
+
+    return batch

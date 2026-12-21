@@ -20,7 +20,7 @@ The default learning rate is still `0.1`, so set it explicitly for AdamW:
 python main.py --arch mlpmixerS4 --head linear --optimizer adamw --lr 0.0003 --weight_decay 0.01
 ```
 
-Optimizer selection is saved in `config.json` and the checkpoint configuration.
+Optimizer selection is saved in `config.json`.
 The existing milestone learning-rate schedule applies to either optimizer.
 
 ## Google Colab
@@ -56,17 +56,24 @@ runs/
 ├── data/                       # Shared CIFAR files
 └── <dataset>_<arch>_<method>_<timestamp>/
     ├── config.json             # Arguments, including the resolved dataset path
-    ├── last.pt                 # Latest model, optimizer, scheduler, and metrics
     ├── history.csv             # One row per completed epoch
-    └── training_curves.png     # Training loss and accuracy curves
+    ├── training_curves.png     # Training and validation loss and accuracy curves
+    └── test_metrics.json       # Final test loss and accuracy
 ```
 
-`history.csv` records `epoch`, `train_loss`, `train_accuracy` (a fraction from 0 to 1),
-and the `learning_rate` used during that epoch. The console and plot display
-accuracy as a percentage. History and plots are updated after every epoch.
-Metrics describe the augmented training batches; no validation or test accuracy
-is computed.
+By default, the CIFAR training set is split into 45,000 training images and
+5,000 validation images using `--seed`. Use `--val_fraction` to change the
+validation proportion. Training images use the method's augmentations, while
+validation and the official 10,000-image test set use normalization only
+after conversion to tensors.
+
+`history.csv` records `epoch`, `train_loss`, `train_accuracy`, `val_loss`,
+`val_accuracy`, and the `learning_rate` used during that epoch. History and plots
+are updated after each epoch. After the final epoch, the model is evaluated once
+on the official test set and the results are written to `test_metrics.json`.
+Accuracy is stored as a fraction from 0 to 1 and displayed as a percentage in
+the console and plots.
 
 The Colab command above stores both the shared dataset and experiment outputs
-in Google Drive. The latest checkpoint is overwritten each epoch; training
-resumption is not implemented yet.
+in Google Drive. Model weights and optimizer state are kept in memory during
+training and discarded when the program exits.

@@ -1,6 +1,7 @@
 from .supervised import Supervised
+from .rotnet import RotNet
 
-METHODS = {"supervised": Supervised}
+METHODS = {"supervised": Supervised, "rotnet": RotNet}
 
 
 def load_method(

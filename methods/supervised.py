@@ -32,10 +32,20 @@ class Supervised(nn.Module):
     def forward(self, images):
         return self.head(self.backbone(images))
 
-    def training_step(self, batch, return_logits=False):
+    def training_step(self, batch):
         images, labels = batch
         logits = self(images)
         loss = F.cross_entropy(logits, labels)
-        if return_logits:
-            return loss, logits.detach()
-        return loss
+
+        accuracy = (logits.argmax(dim=1) == labels).float().mean()
+
+        return {
+            "loss": loss,
+            "batch_size": images.size(0),
+            "metrics": {
+                "accuracy": accuracy.detach()
+            }
+        }
+
+    def evaluation_step(self, batch):
+        return self.training_step(batch)

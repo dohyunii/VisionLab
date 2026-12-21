@@ -1,5 +1,7 @@
+from copy import copy
 from pathlib import Path
-from torch.utils.data import DataLoader
+import torch
+from torch.utils.data import DataLoader, Subset
 from torchvision import datasets, transforms
 
 STATS = {
@@ -13,7 +15,10 @@ DATASETS = {
 }
 
 
-def load_dataset(name, batch_size, method, data_dir="./data", num_workers=2, pin_memory=False):
+def load_dataset(
+    name, batch_size, method, data_dir="./data", num_workers=2,
+    pin_memory=False, val_fraction=0.1, seed=42,
+):
     if name not in DATASETS:
         raise ValueError(f"Unknown dataset: {name}")
 
@@ -21,15 +26,29 @@ def load_dataset(name, batch_size, method, data_dir="./data", num_workers=2, pin
     operations = []
     if method == "supervised":
         operations.extend([transforms.RandomCrop(32, padding=4), transforms.RandomHorizontalFlip()])
-    operations.extend([transforms.ToTensor(), transforms.Normalize(mean, std)])
-    transform = transforms.Compose(operations)
+    evaluation_operations = [transforms.ToTensor(), transforms.Normalize(mean, std)]
+    train_transform = transforms.Compose(operations + evaluation_operations)
+    eval_transform = transforms.Compose(evaluation_operations)
 
-    dataset = DATASETS[name](root=str(Path(data_dir)), train=True, download=True, transform=transform)
-    loader = DataLoader(
-        dataset,
+    dataset = DATASETS[name](root=str(Path(data_dir)), train=True, download=True, transform=train_transform)
+    val_size = int(len(dataset) * val_fraction)
+    if not 0 < val_size < len(dataset):
+        raise ValueError("Validation split must leave at least one image in each split")
+    indices = torch.randperm(len(dataset), generator=torch.Generator().manual_seed(seed)).tolist()
+
+    # Share the CIFAR data in memory while applying different transforms.
+    val_dataset = copy(dataset)
+    val_dataset.transform = eval_transform
+    train_dataset = Subset(dataset, indices[val_size:])
+    val_dataset = Subset(val_dataset, indices[:val_size])
+    test_dataset = DATASETS[name](root=str(Path(data_dir)), train=False, download=True, transform=eval_transform)
+
+    loader_options = dict(
         batch_size=batch_size,
-        shuffle=True,
         num_workers=num_workers,
         pin_memory=pin_memory,
     )
-    return loader, len(dataset.classes)
+    train_loader = DataLoader(train_dataset, shuffle=True, **loader_options)
+    val_loader = DataLoader(val_dataset, shuffle=False, **loader_options)
+    test_loader = DataLoader(test_dataset, shuffle=False, **loader_options)
+    return train_loader, val_loader, test_loader, len(dataset.classes)
