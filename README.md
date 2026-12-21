@@ -57,7 +57,7 @@ runs/
 └── <dataset>_<arch>_<method>_<timestamp>/
     ├── config.json             # Arguments, including the resolved dataset path
     ├── history.csv             # One row per completed epoch
-    ├── training_curves.png     # Training and validation loss and accuracy curves
+    ├── training_curves.png     # Training and validation curves with final test points
     └── test_metrics.json       # Final test loss and accuracy
 ```
 
@@ -73,6 +73,7 @@ are updated after each epoch. After training, the model from the epoch with the
 highest validation accuracy is evaluated once on the official test set. Ties
 are resolved in favor of the first such epoch. The selected epoch, validation
 accuracy, test loss, and test accuracy are written to `test_metrics.json`.
+The test loss and accuracy are also plotted as individual points at the selected epoch.
 The selected model weights are retained in CPU memory during training.
 Accuracy is stored as a fraction from 0 to 1 and displayed as a percentage in
 the console and plots.

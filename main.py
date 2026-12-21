@@ -148,6 +148,7 @@ def main(args):
     history = []
     history_path = run_dir / "history.csv"
     history_fields = ["epoch", "train_loss", "learning_rate"]
+    plot_title = f"{args.arch} · {args.dataset.upper()} · {args.method.capitalize()}"
     best_val_accuracy = float("-inf")
     best_epoch = None
     best_state = None
@@ -186,7 +187,7 @@ def main(args):
                 csv.DictWriter(history_file, fieldnames=history_fields).writerow(epoch_metrics)
         save_training_curves(
             history, run_dir / "training_curves.png",
-            title=f"{args.arch} · {args.dataset.upper()} · {args.method.capitalize()}",
+            title=plot_title,
         )
         print(f"Epoch {epoch}/{args.epochs}: {format_metrics(metrics)} lr={learning_rate:g}")
 
@@ -196,10 +197,11 @@ def main(args):
     print(f"Best validation accuracy: {best_val_accuracy:.2%} (epoch {best_epoch})")
     test_metrics = run_epoch(method, test_loader, device)
     test_metrics = {f"test_{name}": value for name, value in test_metrics.items()}
+    test_results = {"epoch": best_epoch, "best_val_accuracy": best_val_accuracy, **test_metrics}
     (run_dir / "test_metrics.json").write_text(
-        json.dumps({"epoch": best_epoch, "best_val_accuracy": best_val_accuracy, **test_metrics}, indent=2),
-        encoding="utf-8",
+        json.dumps(test_results, indent=2), encoding="utf-8",
     )
+    save_training_curves(history, run_dir / "training_curves.png", title=plot_title, test_metrics=test_results)
     print(f"Final test: {format_metrics(test_metrics)}")
 
     print(f"Saved config, history, test metrics, and plots to: {run_dir}")
