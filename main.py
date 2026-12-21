@@ -148,12 +148,23 @@ def main(args):
     history = []
     history_path = run_dir / "history.csv"
     history_fields = ["epoch", "train_loss", "learning_rate"]
+    best_val_accuracy = float("-inf")
+    best_epoch = None
+    best_state = None
 
     for epoch in range(1, args.epochs + 1):
         learning_rate = optimizer.param_groups[0]["lr"]
         train_metrics = run_epoch(method, train_loader, device, optimizer)
         val_metrics = run_epoch(method, val_loader, device)
         scheduler.step()
+
+        if val_metrics["accuracy"] > best_val_accuracy:
+            best_val_accuracy = val_metrics["accuracy"]
+            best_epoch = epoch
+            # Copy parameters and buffers to CPU memory independently of the live model.
+            best_state = method.state_dict()
+            for name, value in best_state.items():
+                best_state[name] = value.to("cpu", copy=True)
 
         metrics = {f"train_{name}": value for name, value in train_metrics.items()}
         metrics.update({f"val_{name}": value for name, value in val_metrics.items()})
@@ -179,10 +190,15 @@ def main(args):
         )
         print(f"Epoch {epoch}/{args.epochs}: {format_metrics(metrics)} lr={learning_rate:g}")
 
+    if best_state is None:
+        raise RuntimeError("No model was selected by validation accuracy")
+    method.load_state_dict(best_state)
+    print(f"Best validation accuracy: {best_val_accuracy:.2%} (epoch {best_epoch})")
     test_metrics = run_epoch(method, test_loader, device)
     test_metrics = {f"test_{name}": value for name, value in test_metrics.items()}
     (run_dir / "test_metrics.json").write_text(
-        json.dumps({"epoch": args.epochs, **test_metrics}, indent=2), encoding="utf-8"
+        json.dumps({"epoch": best_epoch, "best_val_accuracy": best_val_accuracy, **test_metrics}, indent=2),
+        encoding="utf-8",
     )
     print(f"Final test: {format_metrics(test_metrics)}")
 
