@@ -6,11 +6,16 @@ from .supervised import Supervised
 
 class FrozenClassifier(Supervised):
     def __init__(self, backbone, stage, num_classes, head=None,
-                 head_hidden_dim=None, head_activation="relu", head_norm="none"):
+                 head_hidden_dim=None, head_activation="relu", head_norm="none",
+                 feature_pool="flatten"):
         layers = [backbone.stem, backbone.stages[:stage]]
         if stage == len(backbone.stages) and hasattr(backbone, "bn"):
             layers.extend([backbone.bn, backbone.relu])
-        layers.extend([nn.AdaptiveAvgPool2d(1), nn.Flatten(1)])
+        if feature_pool == "gap":
+            layers.append(nn.AdaptiveAvgPool2d(1))
+        elif feature_pool != "flatten":
+            raise ValueError(f"Unknown feature pooling: {feature_pool}")
+        layers.append(nn.Flatten(1))
         encoder = nn.Sequential(*layers)
         encoder.requires_grad_(False)
         encoder.eval()

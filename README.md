@@ -75,7 +75,8 @@ python main.py --arch resnet18 --method rotnet --pretrained_weights runs/<run>/c
 ```
 
 For ResNet and PreActResNet, the downstream classifier
-uses global average pooled features, freezes the encoder including batch
+uses flattened feature maps by default. Use `--feature_pool gap` for global
+average pooling. It freezes the encoder including batch
 normalization, and trains with the original CIFAR class labels. The standard
 `--epochs`, `--lr`, head options, and optimizer arguments configure downstream
 training when `--pretrained_weights` is supplied. The best validation classifier

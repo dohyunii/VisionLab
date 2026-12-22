@@ -40,6 +40,8 @@ def parse_args():
     parser.add_argument("--save_weights", action="store_true", help="Save the best pretrained backbone")
     parser.add_argument("--pretrained_weights", type=str, default=None,
                         help="Load a saved backbone and run downstream training only")
+    parser.add_argument("--feature_pool", choices=["flatten", "gap"], default="flatten",
+                        help="Downstream feature aggregation")
     args = parser.parse_args()
     if args.head_hidden_dim is not None and any(dim <= 0 for dim in args.head_hidden_dim):
         parser.error("--head_hidden_dim values must be positive")
@@ -255,11 +257,12 @@ def main(args):
         classifier = FrozenClassifier(
             backbone, 2, num_classes, args.head,
             args.head_hidden_dim, args.head_activation, args.head_norm,
+            feature_pool=args.feature_pool,
         ).to(device)
         downstream_dir = run_dir / "downstream"
         downstream_dir.mkdir()
-        plot_title = f"{args.arch} · {args.dataset.upper()} · Downstream stage 2"
-        print("Downstream classification using frozen stages 1 and 2")
+        plot_title = f"{args.arch} · {args.dataset.upper()} · Downstream stage 2 ({args.feature_pool})"
+        print(f"Downstream classification using frozen stages 1 and 2 ({args.feature_pool})")
         fit_and_test(classifier, loaders, device, args, downstream_dir,
                      args.epochs, args.lr, plot_title)
 
