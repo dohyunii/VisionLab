@@ -9,9 +9,10 @@ def load_method(
     backbone,
     feature_dim,
     num_classes,
-    head="linear",
+    head=None,
     head_hidden_dim=None,
     head_activation="relu",
+    head_norm="none",
 ):
     try:
         method_class = METHODS[name]
@@ -25,4 +26,5 @@ def load_method(
         head=head,
         head_hidden_dim=head_hidden_dim,
         head_activation=head_activation,
+        head_norm=head_norm,
     )

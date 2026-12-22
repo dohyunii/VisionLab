@@ -17,11 +17,25 @@ AdamW uses PyTorch's default betas `(0.9, 0.999)` and epsilon `1e-8`.
 The default learning rate is still `0.1`, so set it explicitly for AdamW:
 
 ```bash
-python main.py --arch mlpmixerS4 --head linear --optimizer adamw --lr 0.0003 --weight_decay 0.01
+python main.py --arch mlpmixerS4 --optimizer adamw --lr 0.0003 --weight_decay 0.01
 ```
 
 Optimizer selection is saved in `config.json`.
 The existing milestone learning-rate schedule applies to either optimizer.
+
+## Classification heads
+
+By default, the classifier is linear. Specify one or more hidden widths to
+construct an MLP, with the selected activation after each hidden layer.
+
+```bash
+python main.py --arch resnet18 --head_hidden_dim 200 200 --head_norm batch
+```
+
+Use `--head_norm batch` or `--head_norm layer` to add BatchNorm or LayerNorm
+before each hidden-layer activation. The default is `none`.
+The same head options apply to
+supervised, rotation prediction, and downstream classification.
 
 ## Google Colab
 
@@ -57,13 +71,13 @@ The backbone is saved as
 To evaluate the second residual stage from that saved backbone, run:
 
 ```bash
-python main.py --arch resnet18 --method rotnet --pretrained_weights runs/<run>/cifar10_resnet18_rotnet_backbone.pt --epochs 50 --lr 0.01 --head linear
+python main.py --arch resnet18 --method rotnet --pretrained_weights runs/<run>/cifar10_resnet18_rotnet_backbone.pt --epochs 50 --lr 0.01 --head_hidden_dim 200 200 --head_norm batch
 ```
 
 For ResNet and PreActResNet, the downstream classifier
 uses global average pooled features, freezes the encoder including batch
 normalization, and trains with the original CIFAR class labels. The standard
-`--epochs`, `--lr`, `--head`, and optimizer arguments configure downstream
+`--epochs`, `--lr`, head options, and optimizer arguments configure downstream
 training when `--pretrained_weights` is supplied. The best validation classifier
 is evaluated on the test set. Keep the dataset, seed, and validation fraction
 consistent with pretraining.

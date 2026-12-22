@@ -5,8 +5,8 @@ from .supervised import Supervised
 
 
 class FrozenClassifier(Supervised):
-    def __init__(self, backbone, stage, num_classes, head="linear",
-                 head_hidden_dim=None, head_activation="relu"):
+    def __init__(self, backbone, stage, num_classes, head=None,
+                 head_hidden_dim=None, head_activation="relu", head_norm="none"):
         layers = [backbone.stem, backbone.stages[:stage]]
         if stage == len(backbone.stages) and hasattr(backbone, "bn"):
             layers.extend([backbone.bn, backbone.relu])
@@ -20,7 +20,7 @@ class FrozenClassifier(Supervised):
             feature_dim = encoder(torch.zeros(1, 3, 32, 32, device=device)).size(1)
 
         super().__init__(encoder, feature_dim, num_classes, head,
-                         head_hidden_dim, head_activation)
+                         head_hidden_dim, head_activation, head_norm)
 
     def train(self, mode=True):
         super().train(mode)

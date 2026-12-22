@@ -17,9 +17,11 @@ def parse_args():
     parser.add_argument("--dataset", choices=sorted(DATASETS), default="cifar10")
     parser.add_argument("--arch", choices=sorted(ARCHITECTURES), required=True)
     parser.add_argument("--method", choices=sorted(METHODS), default="supervised")
-    parser.add_argument("--head", choices=["linear", "mlp"], default="linear")
-    parser.add_argument("--head_hidden_dim", type=int, default=None)
+    parser.add_argument("--head_hidden_dim", type=int, nargs="+", default=None,
+                        help="MLP hidden widths; omit for a linear head")
     parser.add_argument("--head_activation", choices=["tanh", "gelu", "relu"], default="relu")
+    parser.add_argument("--head_norm", choices=["none", "batch", "layer"], default="none",
+                        help="Normalization for each hidden layer")
     parser.add_argument("--batch_size", type=int, default=128)
     parser.add_argument("--epochs", type=int, default=100)
     parser.add_argument("--optimizer", choices=["sgd", "adamw"], default="sgd")
@@ -39,6 +41,9 @@ def parse_args():
     parser.add_argument("--pretrained_weights", type=str, default=None,
                         help="Load a saved backbone and run downstream training only")
     args = parser.parse_args()
+    if args.head_hidden_dim is not None and any(dim <= 0 for dim in args.head_hidden_dim):
+        parser.error("--head_hidden_dim values must be positive")
+    args.head = "mlp" if args.head_hidden_dim else "linear"
     if args.epochs < 1:
         parser.error("--epochs must be at least 1")
     if not 0 < args.val_fraction < 1:
@@ -229,6 +234,7 @@ def main(args):
             head=args.head,
             head_hidden_dim=args.head_hidden_dim,
             head_activation=args.head_activation,
+            head_norm=args.head_norm,
         ).to(device)
         plot_title = f"{args.arch} · {args.dataset.upper()} · {args.method.capitalize()}"
         fit_and_test(method, loaders, device, args, run_dir, args.epochs, args.lr, plot_title)
@@ -248,7 +254,7 @@ def main(args):
         *loaders, num_classes = get_loaders(args, device, "supervised")
         classifier = FrozenClassifier(
             backbone, 2, num_classes, args.head,
-            args.head_hidden_dim, args.head_activation,
+            args.head_hidden_dim, args.head_activation, args.head_norm,
         ).to(device)
         downstream_dir = run_dir / "downstream"
         downstream_dir.mkdir()
