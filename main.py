@@ -8,6 +8,7 @@ import torch
 from architectures import ARCHITECTURES, load_arch
 from datasets import DATASETS, load_dataset
 from methods import METHODS, load_method
+from methods.downstream import FrozenClassifier
 from utils import move_to_device, save_training_curves, set_seed
 
 
@@ -34,11 +35,19 @@ def parse_args():
         help="Dataset directory (default: a shared data/ folder inside --save_dir)",
     )
     parser.add_argument("--save_dir", type=str, default="./runs")
+    parser.add_argument("--save_weights", action="store_true", help="Save the best pretrained backbone")
+    parser.add_argument("--pretrained_weights", type=str, default=None,
+                        help="Load a saved backbone and run downstream training only")
     args = parser.parse_args()
     if args.epochs < 1:
         parser.error("--epochs must be at least 1")
     if not 0 < args.val_fraction < 1:
         parser.error("--val_fraction must be between 0 and 1")
+    if args.pretrained_weights:
+        if args.method != "rotnet" or args.arch not in (
+            "resnet18", "resnet50", "preactresnet18", "preactresnet50"
+        ):
+            parser.error("Downstream stage evaluation requires RotNet with a ResNet or PreActResNet backbone")
     return args
 
 
@@ -85,18 +94,11 @@ def format_metrics(metrics):
     )
 
 
-def main(args):
-    set_seed(args.seed)
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    print(f"Device: {device}")
-    data_dir = Path(args.data_dir) if args.data_dir is not None else Path(args.save_dir) / "data"
-    args.data_dir = str(data_dir.resolve())
-    print(f"Shared dataset directory: {args.data_dir}")
-
+def get_loaders(args, device, method):
     train_loader, val_loader, test_loader, num_classes = load_dataset(
         name=args.dataset,
         batch_size=args.batch_size,
-        method=args.method,
+        method=method,
         data_dir=args.data_dir,
         num_workers=args.num_workers,
         pin_memory=(device.type == "cuda"),
@@ -105,55 +107,40 @@ def main(args):
     )
     print(f"Dataset sizes: train={len(train_loader.dataset)}, "
           f"validation={len(val_loader.dataset)}, test={len(test_loader.dataset)}")
+    return train_loader, val_loader, test_loader, num_classes
 
-    backbone, feature_dim = load_arch(args.arch)
-    method = load_method(
-        name=args.method,
-        backbone=backbone,
-        feature_dim=feature_dim,
-        num_classes=num_classes,
-        head=args.head,
-        head_hidden_dim=args.head_hidden_dim,
-        head_activation=args.head_activation,
-    ).to(device)
 
+def fit_and_test(method, loaders, device, args, run_dir, epochs, lr, plot_title):
+    train_loader, val_loader, test_loader = loaders
+    parameters = [parameter for parameter in method.parameters() if parameter.requires_grad]
     if args.optimizer == "adamw":
         optimizer = torch.optim.AdamW(
-            method.parameters(),
-            lr=args.lr,
+            parameters,
+            lr=lr,
             weight_decay=args.weight_decay,
         )
     else:
         optimizer = torch.optim.SGD(
-            method.parameters(),
-            lr=args.lr,
+            parameters,
+            lr=lr,
             momentum=args.momentum,
             weight_decay=args.weight_decay,
         )
 
     scheduler = torch.optim.lr_scheduler.MultiStepLR(
         optimizer,
-        milestones=sorted({int(args.epochs * fraction) for fraction in (0.5, 0.75)} - {0}),
+        milestones=sorted({int(epochs * fraction) for fraction in (0.5, 0.75)} - {0}),
         gamma=0.1
     )
-
-    run_name = (
-        f"{args.dataset}_{args.arch}_{args.method}_"
-        f"{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}"
-    )
-    run_dir = Path(args.save_dir) / run_name
-    run_dir.mkdir(parents=True, exist_ok=False)
-    (run_dir / "config.json").write_text(json.dumps(vars(args), indent=2), encoding="utf-8")
 
     history = []
     history_path = run_dir / "history.csv"
     history_fields = ["epoch", "train_loss", "learning_rate"]
-    plot_title = f"{args.arch} · {args.dataset.upper()} · {args.method.capitalize()}"
     best_val_accuracy = float("-inf")
     best_epoch = None
     best_state = None
 
-    for epoch in range(1, args.epochs + 1):
+    for epoch in range(1, epochs + 1):
         learning_rate = optimizer.param_groups[0]["lr"]
         train_metrics = run_epoch(method, train_loader, device, optimizer)
         val_metrics = run_epoch(method, val_loader, device)
@@ -189,7 +176,7 @@ def main(args):
             history, run_dir / "training_curves.png",
             title=plot_title,
         )
-        print(f"Epoch {epoch}/{args.epochs}: {format_metrics(metrics)} lr={learning_rate:g}")
+        print(f"Epoch {epoch}/{epochs}: {format_metrics(metrics)} lr={learning_rate:g}")
 
     if best_state is None:
         raise RuntimeError("No model was selected by validation accuracy")
@@ -204,7 +191,71 @@ def main(args):
     save_training_curves(history, run_dir / "training_curves.png", title=plot_title, test_metrics=test_results)
     print(f"Final test: {format_metrics(test_metrics)}")
 
-    print(f"Saved config, history, test metrics, and plots to: {run_dir}")
+    print(f"Saved history, test metrics, and plots to: {run_dir}")
+
+
+def main(args):
+    set_seed(args.seed)
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    print(f"Device: {device}")
+    data_dir = Path(args.data_dir) if args.data_dir is not None else Path(args.save_dir) / "data"
+    args.data_dir = str(data_dir.resolve())
+    print(f"Shared dataset directory: {args.data_dir}")
+
+    backbone, feature_dim = load_arch(args.arch)
+    if args.pretrained_weights:
+        checkpoint = torch.load(args.pretrained_weights, map_location="cpu", weights_only=True)
+        if checkpoint["arch"] != args.arch:
+            raise ValueError(f"Checkpoint architecture is {checkpoint['arch']}, expected {args.arch}")
+        backbone.load_state_dict(checkpoint["backbone_state_dict"])
+        print(f"Loaded pretrained backbone: {args.pretrained_weights}")
+        del checkpoint
+
+    run_name = (
+        f"{args.dataset}_{args.arch}_{args.method}_"
+        f"{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}"
+    )
+    run_dir = Path(args.save_dir) / run_name
+    run_dir.mkdir(parents=True, exist_ok=False)
+    (run_dir / "config.json").write_text(json.dumps(vars(args), indent=2), encoding="utf-8")
+
+    if not args.pretrained_weights:
+        *loaders, num_classes = get_loaders(args, device, args.method)
+        method = load_method(
+            name=args.method,
+            backbone=backbone,
+            feature_dim=feature_dim,
+            num_classes=num_classes,
+            head=args.head,
+            head_hidden_dim=args.head_hidden_dim,
+            head_activation=args.head_activation,
+        ).to(device)
+        plot_title = f"{args.arch} · {args.dataset.upper()} · {args.method.capitalize()}"
+        fit_and_test(method, loaders, device, args, run_dir, args.epochs, args.lr, plot_title)
+        del loaders, method
+
+    if args.save_weights:
+        weights_path = run_dir / f"{args.dataset}_{args.arch}_{args.method}_backbone.pt"
+        torch.save({
+            "arch": args.arch,
+            "dataset": args.dataset,
+            "backbone_state_dict": {name: value.cpu() for name, value in backbone.state_dict().items()},
+        }, weights_path)
+        print(f"Saved pretrained backbone: {weights_path}")
+
+    if args.pretrained_weights:
+        set_seed(args.seed)
+        *loaders, num_classes = get_loaders(args, device, "supervised")
+        classifier = FrozenClassifier(
+            backbone, 2, num_classes, args.head,
+            args.head_hidden_dim, args.head_activation,
+        ).to(device)
+        downstream_dir = run_dir / "downstream"
+        downstream_dir.mkdir()
+        plot_title = f"{args.arch} · {args.dataset.upper()} · Downstream stage 2"
+        print("Downstream classification using frozen stages 1 and 2")
+        fit_and_test(classifier, loaders, device, args, downstream_dir,
+                     args.epochs, args.lr, plot_title)
 
 if __name__ == "__main__":
     main(parse_args())

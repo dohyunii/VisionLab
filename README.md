@@ -44,6 +44,32 @@ drive.mount('/content/drive')
     --save_dir /content/drive/MyDrive/cv-runs
 ```
 
+## RotNet downstream classification
+
+Train RotNet and save the best validation backbone for downstream classification.
+
+```bash
+python main.py --arch resnet18 --method rotnet --save_weights
+```
+
+The backbone is saved as
+`<dataset>_<arch>_<method>_backbone.pt` within the run folder.
+To evaluate the second residual stage from that saved backbone, run:
+
+```bash
+python main.py --arch resnet18 --method rotnet --pretrained_weights runs/<run>/cifar10_resnet18_rotnet_backbone.pt --epochs 50 --lr 0.01 --head linear
+```
+
+For ResNet and PreActResNet, the downstream classifier
+uses global average pooled features, freezes the encoder including batch
+normalization, and trains with the original CIFAR class labels. The standard
+`--epochs`, `--lr`, `--head`, and optimizer arguments configure downstream
+training when `--pretrained_weights` is supplied. The best validation classifier
+is evaluated on the test set. Keep the dataset, seed, and validation fraction
+consistent with pretraining.
+
+Downstream metrics and plots are written in the run's `downstream/` folder.
+
 ## Saved outputs
 
 By default, datasets are downloaded once into a shared `data/` folder inside
@@ -58,7 +84,9 @@ runs/
     ├── config.json             # Arguments, including the resolved dataset path
     ├── history.csv             # One row per completed epoch
     ├── training_curves.png     # Training and validation curves with final test points
-    └── test_metrics.json       # Final test loss and accuracy
+    ├── test_metrics.json       # Final test loss and accuracy
+    ├── <dataset>_<arch>_<method>_backbone.pt  # Optional best pretrained backbone
+    └── downstream/            # Optional classification history, plot and test metrics
 ```
 
 By default, the CIFAR training set is split into 45,000 training images and
@@ -79,5 +107,5 @@ Accuracy is stored as a fraction from 0 to 1 and displayed as a percentage in
 the console and plots.
 
 The Colab command above stores both the shared dataset and experiment outputs
-in Google Drive. Model weights and optimizer state are kept in memory during
-training and discarded when the program exits.
+in Google Drive. Unless `--save_weights` is used, model weights are kept in
+memory and discarded when the program exits. Optimizer state is kept in memory.
