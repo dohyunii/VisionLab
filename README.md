@@ -58,7 +58,7 @@ drive.mount('/content/drive')
     --save_dir /content/drive/MyDrive/cv-runs
 ```
 
-## RotNet downstream classification
+## Downstream classification
 
 Train RotNet and save the best validation backbone for downstream classification.
 

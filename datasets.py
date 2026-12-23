@@ -15,9 +15,17 @@ DATASETS = {
 }
 
 
+class TwoViewTransform:
+    def __init__(self, transform):
+        self.transform = transform
+
+    def __call__(self, image):
+        return self.transform(image), self.transform(image)
+
+
 def load_dataset(
     name, batch_size, method, data_dir="./data", num_workers=2,
-    pin_memory=False, val_fraction=0.1, seed=42,
+    pin_memory=False, val_fraction=0.1, seed=42, s=1.0,
 ):
     if name not in DATASETS:
         raise ValueError(f"Unknown dataset: {name}")
@@ -26,9 +34,33 @@ def load_dataset(
     operations = []
     if method == "supervised":
         operations.extend([transforms.RandomCrop(32, padding=4), transforms.RandomHorizontalFlip()])
+    elif method == "simclr":
+        operations.extend([
+            transforms.RandomResizedCrop(32),
+            transforms.RandomHorizontalFlip(),
+            transforms.RandomApply([
+                transforms.ColorJitter(
+                    brightness=0.8 * s,
+                    contrast=0.8 * s,
+                    saturation=0.8 * s,
+                    hue=0.2 * s,
+                )
+            ], p=0.8),
+            transforms.RandomGrayscale(p=0.2),
+        ])
+        if name != "cifar10":
+            operations.append(
+                transforms.RandomApply([
+                    transforms.GaussianBlur(kernel_size=3)
+                ], p=0.5)
+            )
+    
     evaluation_operations = [transforms.ToTensor(), transforms.Normalize(mean, std)]
     train_transform = transforms.Compose(operations + evaluation_operations)
     eval_transform = transforms.Compose(evaluation_operations)
+    if method == "simclr":
+        train_transform = TwoViewTransform(train_transform)
+        eval_transform = train_transform
 
     dataset = DATASETS[name](root=str(Path(data_dir)), train=True, download=True, transform=train_transform)
     val_size = int(len(dataset) * val_fraction)

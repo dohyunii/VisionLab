@@ -8,7 +8,12 @@ class FrozenClassifier(Supervised):
     def __init__(self, backbone, stage, num_classes, head=None,
                  head_hidden_dim=None, head_activation="relu", head_norm="none",
                  feature_pool="flatten"):
-        layers = [backbone.stem, backbone.stages[:stage]]
+        
+        layers = []
+        if hasattr(backbone, "stem"):
+            layers.append(backbone.stem)
+        layers.append(backbone.stages[:stage])
+
         if stage == len(backbone.stages) and hasattr(backbone, "bn"):
             layers.extend([backbone.bn, backbone.relu])
         if feature_pool == "gap":
