@@ -11,16 +11,12 @@ class HeadBatchNorm(nn.BatchNorm1d):
         return super().forward(features)
 
 
-def build_head(feature_dim, num_classes, head=None, head_hidden_dim=None,
+def build_head(feature_dim, num_classes, head_hidden_dim=None,
                head_activation="relu", head_norm="none"):
-    if head not in (None, "linear", "mlp"):
-        raise ValueError(f"Unknown head: {head}")
-    if head == "linear" or (head is None and head_hidden_dim is None):
+    if head_hidden_dim is None:
         return nn.Linear(feature_dim, num_classes)
 
-    if head_hidden_dim is None:
-        hidden_dims = [feature_dim]
-    elif isinstance(head_hidden_dim, int):
+    if isinstance(head_hidden_dim, int):
         hidden_dims = [head_hidden_dim]
     else:
         hidden_dims = list(head_hidden_dim)

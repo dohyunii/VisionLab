@@ -63,6 +63,16 @@ class PreActResNet(nn.Sequential):
         self.flatten = nn.Flatten(1)
         self.feature_dim = self.in_channels
 
+    def forward_features(self, x, stage=None):
+        if stage is None:
+            return self(x)
+        if not 1 <= stage <= len(self.stages):
+            raise ValueError("stage must be between 1 and the number of residual stages")
+        x = self.stages[:stage](self.stem(x))
+        if stage == len(self.stages):
+            x = self.relu(self.bn(x))
+        return x
+
     def make_stage(self, planes, n_blocks, stride):
         expansion = 4 if self.bottleneck else 1
 

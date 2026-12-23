@@ -86,13 +86,23 @@ class VisionTransformer(nn.Module):
         x = x.flatten(2)
         return x.transpose(1, 2)
     
-    def forward(self, z):
+    def forward_features(self, z, stage=None):
+        num_blocks = len(self.encoder) - 1
+        if stage is not None and not 1 <= stage <= num_blocks:
+            raise ValueError("stage must be between 1 and the number of transformer blocks")
         z = self.embedding(z)
         x_class = self.x_class.expand(z.shape[0], -1, -1)
         z = torch.cat((x_class, z), dim=1)
         z = z + self.E_pos
-        z = self.encoder(z)
-        return z[:, 0]
+        if stage is None:
+            return self.encoder(z)[:, 0]
+        z = self.encoder[:stage](z)
+        if stage == num_blocks:
+            z = self.encoder[-1](z)
+        return z
+
+    def forward(self, z):
+        return self.forward_features(z)
 
 
 def vit_b_4(H=32, W=32):

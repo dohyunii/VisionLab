@@ -42,19 +42,17 @@ def parse_args():
                         help="Load a saved backbone and run downstream training only")
     parser.add_argument("--feature_pool", choices=["flatten", "gap"], default="flatten",
                         help="Downstream feature aggregation")
+    parser.add_argument("--feature_stage", type=int, default=None,
+                        help="Downstream stage or block (1-based); omit for final features")
     args = parser.parse_args()
     if args.head_hidden_dim is not None and any(dim <= 0 for dim in args.head_hidden_dim):
         parser.error("--head_hidden_dim values must be positive")
-    args.head = "mlp" if args.head_hidden_dim else "linear"
     if args.epochs < 1:
         parser.error("--epochs must be at least 1")
     if not 0 < args.val_fraction < 1:
         parser.error("--val_fraction must be between 0 and 1")
-    if args.pretrained_weights:
-        if args.method != "rotnet" or args.arch not in (
-            "resnet18", "resnet50", "preactresnet18", "preactresnet50"
-        ):
-            parser.error("Downstream stage evaluation requires RotNet with a ResNet or PreActResNet backbone")
+    if args.feature_stage is not None and args.feature_stage < 1:
+        parser.error("--feature_stage must be at least 1")
     return args
 
 
@@ -233,7 +231,6 @@ def main(args):
             backbone=backbone,
             feature_dim=feature_dim,
             num_classes=num_classes,
-            head=args.head,
             head_hidden_dim=args.head_hidden_dim,
             head_activation=args.head_activation,
             head_norm=args.head_norm,
@@ -254,15 +251,17 @@ def main(args):
     if args.pretrained_weights:
         set_seed(args.seed)
         *loaders, num_classes = get_loaders(args, device, "supervised")
+        input_size = 224 if args.arch in ("vitB16", "vitL32", "mlpmixerB16", "mlpmixerL32") else 32
         classifier = FrozenClassifier(
-            backbone, 2, num_classes, args.head,
+            backbone, args.feature_stage, num_classes,
             args.head_hidden_dim, args.head_activation, args.head_norm,
-            feature_pool=args.feature_pool,
+            feature_pool=args.feature_pool, input_size=input_size,
         ).to(device)
         downstream_dir = run_dir / "downstream"
         downstream_dir.mkdir()
-        plot_title = f"{args.arch} · {args.dataset.upper()} · Downstream stage 2 ({args.feature_pool})"
-        print(f"Downstream classification using frozen stages 1 and 2 ({args.feature_pool})")
+        feature_level = "final features" if args.feature_stage is None else f"stage {args.feature_stage}"
+        plot_title = f"{args.arch} · {args.dataset.upper()} · Downstream {feature_level} ({args.feature_pool})"
+        print(f"Downstream classification using frozen {feature_level} ({args.feature_pool})")
         fit_and_test(classifier, loaders, device, args, downstream_dir,
                      args.epochs, args.lr, plot_title)
 

@@ -67,11 +67,17 @@ class MLPMixer(nn.Module):
         x = x.flatten(2)
         return x.transpose(1, 2)
     
-    def forward(self, x):
+    def forward_features(self, x, stage=None):
+        if stage is not None and not 1 <= stage <= len(self.layers):
+            raise ValueError("stage must be between 1 and the number of mixer layers")
         x = self.embedding(x)
-        x = self.layers(x)
-        x = self.layer_norm(x)
-        return x.mean(dim=1)
+        x = self.layers(x) if stage is None else self.layers[:stage](x)
+        if stage is None or stage == len(self.layers):
+            x = self.layer_norm(x)
+        return x.mean(dim=1) if stage is None else x
+
+    def forward(self, x):
+        return self.forward_features(x)
 
 
 def mlpmixer_s_4(H=32, W=32):

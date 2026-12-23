@@ -9,14 +9,13 @@ class Supervised(nn.Module):
         backbone,
         feature_dim,
         num_classes,
-        head=None,
         head_hidden_dim=None,
         head_activation="relu",
         head_norm="none",
     ):
         super().__init__()
         self.backbone = backbone
-        self.head = build_head(feature_dim, num_classes, head, head_hidden_dim,
+        self.head = build_head(feature_dim, num_classes, head_hidden_dim,
                                head_activation, head_norm)
 
     def forward(self, images):

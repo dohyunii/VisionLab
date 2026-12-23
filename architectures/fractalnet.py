@@ -132,16 +132,22 @@ class FractalNet(nn.Module):
         self.flatten = nn.Flatten(1)
         self.feature_dim = self.in_channels
     
-    def forward(self, x):
+    def forward_features(self, x, stage=None):
+        if stage is not None and not 1 <= stage <= len(self.stages):
+            raise ValueError("stage must be between 1 and the number of fractal blocks")
         column = None
         if self.training and self.drop_path:
             # global drop-path
             if (torch.rand(1) < 0.5).item():
                 column = torch.randint(self.n_column, (1,)).item()
 
-        for block in self.stages:
+        blocks = self.stages if stage is None else self.stages[:stage]
+        for block in blocks:
             x = block(x, column=column)
-        return self.flatten(x)
+        return self.flatten(x) if stage is None else x
+
+    def forward(self, x):
+        return self.forward_features(x)
 
 
 def fractalnet20():

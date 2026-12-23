@@ -49,6 +49,16 @@ class ConvMixer(nn.Sequential):
         )
         self.feature_dim = embedding_dimension
 
+    def forward_features(self, x, stage=None):
+        if stage is None:
+            return self(x)
+        num_layers = len(self) - 5
+        if not 1 <= stage <= num_layers:
+            raise ValueError("stage must be between 1 and the number of mixer layers")
+        for layer in list(self)[:3 + stage]:
+            x = layer(x)
+        return x
+
 
 def convmixer256_16():
     return ConvMixer(

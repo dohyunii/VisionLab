@@ -10,7 +10,6 @@ class SimCLR(nn.Module):
         backbone,
         feature_dim,
         num_classes,
-        head=None,
         head_hidden_dim=None,
         head_activation="relu",
         head_norm="none",
@@ -18,7 +17,7 @@ class SimCLR(nn.Module):
     ):
         super().__init__()
         self.backbone = backbone
-        self.projection_head = build_head(feature_dim, 4, head, head_hidden_dim,
+        self.projection_head = build_head(feature_dim, 4, head_hidden_dim,
                                head_activation, head_norm)
     
     def forward(self, images):
